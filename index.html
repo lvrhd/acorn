@@ -470,6 +470,63 @@ Vehicle make: ${make}`;
     });
   </script>
 
+  <script type="module">
+  const button = document.getElementById("readPlateButton");
+  const status = document.getElementById("lprStatus");
+  const plateInput = document.getElementById("plate");
+
+  button.addEventListener("click", async () => {
+    const file =
+      document.getElementById("cameraInput").files[0] ||
+      document.getElementById("fileInput").files[0];
+
+    if (!file) {
+      status.textContent = "Take or choose a photo first.";
+      return;
+    }
+
+    button.disabled = true;
+    status.textContent = "Loading recognition model…";
+
+    let bitmap;
+
+    try {
+      const lpr = await import(
+        "https://cdn.jsdelivr.net/gh/OpenIPC/lpr-wasm@v0.1.0/dist/lpr.js"
+      );
+
+      const reader = await lpr.open({
+        base: "https://cdn.jsdelivr.net/gh/OpenIPC/lpr-wasm@v0.1.0/dist/"
+      });
+
+      status.textContent = "Analyzing photo…";
+      bitmap = await createImageBitmap(file);
+
+      const results = await reader.readAll(bitmap);
+
+      if (!results || results.length === 0) {
+        status.textContent =
+          "No plate found. Try a closer, sharper, well-lit photo.";
+        return;
+      }
+
+      const text = results[0].text;
+      if (text) plateInput.value = text;
+
+      status.textContent = text
+        ? `Possible plate: ${text} — please verify it.`
+        : "A result was found, but no plate text was returned.";
+    } catch (error) {
+      console.error("LPR error:", error);
+      status.textContent =
+        "Recognition could not start. Check the browser console for details.";
+    } finally {
+      if (bitmap) bitmap.close();
+      button.disabled = false;
+    }
+  });
+</script>
+
   <!--
     LPR-WASM INTEGRATION NOTE:
     The lpr-wasm URL and API call need to be verified against the exact
