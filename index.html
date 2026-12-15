@@ -516,10 +516,9 @@ Vehicle make: ${make}`;
       status.textContent = text
         ? `Possible plate: ${text} — please verify it.`
         : "A result was found, but no plate text was returned.";
-    } catch (error) {
-      console.error("LPR error:", error);
-      status.textContent =
-        "Recognition could not start. Check the browser console for details.";
+      } catch (error) {
+  console.error("LPR error:", error);
+  status.textContent = `Recognition unavailable: ${error.message}`;
     } finally {
       if (bitmap) bitmap.close();
       button.disabled = false;
