@@ -120,6 +120,11 @@
 
     .button:hover { filter: brightness(.97); }
 
+    .button:disabled {
+      cursor: wait;
+      opacity: .65;
+    }
+
     .location-row {
       display: flex;
       gap: 10px;
@@ -128,9 +133,14 @@
       margin: 14px 0;
     }
 
-    .location-status, .hint {
+    .location-status, .hint, .ocr-status {
       color: #687789;
       font-size: .9rem;
+    }
+
+    .ocr-status {
+      min-height: 1.4em;
+      margin: 8px 0 20px;
     }
 
     .preview-panel {
@@ -217,8 +227,6 @@
   </style>
 </head>
 
-  
-
 <body>
   <main class="app">
     <div class="layout">
@@ -238,17 +246,33 @@
           </label>
         </div>
 
-        <!-- On supported phones, capture suggests the rear-facing camera. -->
-        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+        <input
+          id="cameraInput"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+        >
         <input id="fileInput" type="file" accept="image/*" hidden>
 
         <div class="field">
           <label for="plate">License plate</label>
-          <input id="plate" type="text" placeholder="Enter license plate">
+          <input
+            id="plate"
+            type="text"
+            placeholder="Enter license plate"
+            autocomplete="off"
+          >
         </div>
 
-       <button id="readPlateButton" type="button">Read plate from photo</button>
-<p id="lprStatus" aria-live="polite"></p>
+        <button
+          class="button secondary"
+          id="readPlateButton"
+          type="button"
+        >
+          Read plate from photo
+        </button>
+        <p class="ocr-status" id="lprStatus" aria-live="polite"></p>
 
         <div class="field">
           <label for="make">
@@ -289,7 +313,12 @@
 
     <section class="report-section" aria-labelledby="report-heading">
       <h2 id="report-heading">Plain-text report</h2>
-      <textarea id="report" placeholder="Your report will appear here." readonly></textarea>
+      <textarea
+        id="report"
+        placeholder="Your report will appear here."
+        readonly
+      ></textarea>
+
       <div class="report-actions">
         <button class="button secondary" id="copyButton" type="button">
           Copy report
@@ -298,10 +327,12 @@
           Clear
         </button>
       </div>
+
       <p class="notice">
         This page does not upload or save the photo or report. The timestamp
         uses your device’s clock, so it is not independently verified. The
-        license plate and vehicle make are entered manually.
+        license plate and vehicle make are entered manually. OCR results must
+        be checked before use.
       </p>
     </section>
   </main>
@@ -315,6 +346,10 @@
 
     let photoUrl = null;
     let locationData = null;
+
+    function selectedPhoto() {
+      return cameraInput.files[0] || fileInput.files[0] || null;
+    }
 
     function showPhoto(file) {
       if (!file) return;
@@ -334,6 +369,7 @@
       preview.replaceChildren(image);
       photoInfo.textContent =
         `${file.name || "Selected image"} · ${(file.size / 1024 / 1024).toFixed(1)} MB`;
+      document.getElementById("lprStatus").textContent = "";
     }
 
     cameraInput.addEventListener("change", () => showPhoto(cameraInput.files[0]));
@@ -341,7 +377,8 @@
 
     document.getElementById("locationButton").addEventListener("click", () => {
       if (!("geolocation" in navigator)) {
-        locationStatus.textContent = "Geolocation is not supported by this browser.";
+        locationStatus.textContent =
+          "Geolocation is not supported by this browser.";
         return;
       }
 
@@ -358,7 +395,8 @@
             `Location captured (±${locationData.accuracy} m)`;
         },
         error => {
-          locationStatus.textContent = error.message || "Could not get location.";
+          locationStatus.textContent =
+            error.message || "Could not get location.";
         },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
       );
@@ -371,8 +409,10 @@
         timeStyle: "short"
       }).format(now);
 
-      const plate = document.getElementById("plate").value.trim() || "Not entered";
-      const make = document.getElementById("make").value.trim() || "Not entered";
+      const plate =
+        document.getElementById("plate").value.trim() || "Not entered";
+      const make =
+        document.getElementById("make").value.trim() || "Not entered";
       const location = locationData
         ? `${locationData.latitude.toFixed(6)}, ${locationData.longitude.toFixed(6)} (accuracy ±${locationData.accuracy} m)`
         : "Not captured";
@@ -387,6 +427,7 @@ Vehicle make: ${make}`;
 
     document.getElementById("copyButton").addEventListener("click", async () => {
       const report = document.getElementById("report").value;
+
       if (!report) {
         alert("Generate a report first.");
         return;
@@ -396,9 +437,9 @@ Vehicle make: ${make}`;
         await navigator.clipboard.writeText(report);
         alert("Report copied to clipboard.");
       } catch {
-        const textarea = document.getElementById("report");
-        textarea.focus();
-        textarea.select();
+        const reportField = document.getElementById("report");
+        reportField.focus();
+        reportField.select();
         document.execCommand("copy");
         alert("Report copied to clipboard.");
       }
@@ -413,63 +454,27 @@ Vehicle make: ${make}`;
       locationData = null;
       locationStatus.textContent = "Location not captured";
       photoInfo.textContent = "No photo selected.";
-      preview.innerHTML =
-        '<div class="preview-placeholder">Your selected photo will appear here.</div>';
+      document.getElementById("lprStatus").textContent = "";
+
+      preview.replaceChildren(
+        Object.assign(document.createElement("div"), {
+          className: "preview-placeholder",
+          textContent: "Your selected photo will appear here."
+        })
+      );
 
       if (photoUrl) {
         URL.revokeObjectURL(photoUrl);
         photoUrl = null;
       }
     });
-
-   
   </script>
 
-  <script type="module">
-  import * as lpr from
-    "https://cdn.jsdelivr.net/gh/OpenIPC/lpr-wasm@v0.1.0/dist/lpr.js";
-
-  const cameraInput = document.getElementById("cameraInput");
-  const fileInput = document.getElementById("fileInput");
-  const plateInput = document.getElementById("plate");
-  const button = document.getElementById("readPlateButton");
-  const status = document.getElementById("lprStatus");
-
-  button.addEventListener("click", async () => {
-    const file = cameraInput.files[0] || fileInput.files[0];
-
-    if (!file) {
-      status.textContent = "Take or choose a photo first.";
-      return;
-    }
-
-    button.disabled = true;
-    status.textContent = "Loading models and reading plate…";
-
-    try {
-      const reader = await lpr.open({
-        base: "https://cdn.jsdelivr.net/gh/OpenIPC/lpr-wasm@v0.1.0/dist/"
-      });
-
-      const bitmap = await createImageBitmap(file);
-      const results = await reader.readAll(bitmap);
-      bitmap.close();
-
-      if (!results.length) {
-        status.textContent = "No plate found. Try a closer, clearer photo.";
-        return;
-      }
-
-      plateInput.value = results[0].text;
-      status.textContent =
-        "Possible plate entered — please check it before using the report.";
-    } catch (error) {
-      console.error(error);
-      status.textContent = "Recognition failed. Check the console and try again.";
-    } finally {
-      button.disabled = false;
-    }
-  });
-</script>
+  <!--
+    LPR-WASM INTEGRATION NOTE:
+    The lpr-wasm URL and API call need to be verified against the exact
+    package version before enabling them. Do not deploy an unverified import:
+    a broken module import can prevent this feature from working.
+  -->
 </body>
 </html>
