@@ -1,0 +1,19 @@
+<input id="photo" type="file" accept="image/*" capture="environment">
+<button id="location">Standort erfassen</button>
+<pre id="result"></pre>
+
+<script>
+document.querySelector("#location").onclick = () => {
+  navigator.geolocation.getCurrentPosition(
+    p => {
+      document.querySelector("#result").textContent =
+        `Breite: ${p.coords.latitude}\n` +
+        `Länge: ${p.coords.longitude}\n` +
+        `Genauigkeit: ${p.coords.accuracy} m\n` +
+        `Zeit: ${new Date(p.timestamp).toISOString()}`;
+    },
+    e => alert("Standort nicht verfügbar: " + e.message),
+    { enableHighAccuracy: true, timeout: 15000 }
+  );
+};
+</script>
