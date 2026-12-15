@@ -1,19 +1,421 @@
-<input id="photo" type="file" accept="image/*" capture="environment">
-<button id="location">Standort erfassen</button>
-<pre id="result"></pre>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7f8">
+  <title>Parking Note</title>
 
-<script>
-document.querySelector("#location").onclick = () => {
-  navigator.geolocation.getCurrentPosition(
-    p => {
-      document.querySelector("#result").textContent =
-        `Breite: ${p.coords.latitude}\n` +
-        `Länge: ${p.coords.longitude}\n` +
-        `Genauigkeit: ${p.coords.accuracy} m\n` +
-        `Zeit: ${new Date(p.timestamp).toISOString()}`;
-    },
-    e => alert("Standort nicht verfügbar: " + e.message),
-    { enableHighAccuracy: true, timeout: 15000 }
-  );
-};
-</script>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+      color: #152238;
+      background: #f4f7f8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse at top left, #fff 0, transparent 55%),
+        #f4f7f8;
+    }
+
+    button, input, textarea { font: inherit; }
+
+    .app {
+      width: min(1120px, 100%);
+      margin: 24px auto;
+      padding: clamp(22px, 4vw, 48px);
+      background: #fff;
+      border: 1px solid #edf0f2;
+      border-radius: 28px;
+      box-shadow: 0 20px 60px #26394a12;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) minmax(260px, 1fr);
+      gap: clamp(28px, 5vw, 64px);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      color: #10213c;
+      font-size: clamp(2rem, 4vw, 2.8rem);
+      letter-spacing: -0.04em;
+    }
+
+    .intro {
+      margin: 0 0 28px;
+      color: #667386;
+      line-height: 1.55;
+    }
+
+    .field { margin: 20px 0; }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 650;
+    }
+
+    .optional {
+      color: #718096;
+      font-weight: 400;
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      border: 1px solid #dce3e8;
+      border-radius: 12px;
+      padding: 13px 14px;
+      color: #152238;
+      background: #fff;
+    }
+
+    input:focus, textarea:focus, button:focus-visible {
+      outline: 3px solid #35c69b55;
+      outline-offset: 2px;
+      border-color: #12b887;
+    }
+
+    .photo-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 18px 0;
+    }
+
+    .button {
+      display: inline-flex;
+      min-height: 48px;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 16px;
+      border: 0;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 650;
+      text-align: center;
+    }
+
+    .button.secondary {
+      color: #152238;
+      background: #f0f4f6;
+    }
+
+    .button.primary {
+      width: 100%;
+      margin-top: 10px;
+      color: #fff;
+      background: #08ae82;
+      box-shadow: 0 8px 18px #08ae8230;
+    }
+
+    .button:hover { filter: brightness(.97); }
+
+    .location-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin: 14px 0;
+    }
+
+    .location-status, .hint {
+      color: #687789;
+      font-size: .9rem;
+    }
+
+    .preview-panel {
+      min-width: 0;
+      padding: 22px;
+      border: 1px solid #edf0f2;
+      border-radius: 20px;
+      background: #fbfcfd;
+    }
+
+    .preview-panel h2 {
+      margin: 0 0 16px;
+      font-size: 1.15rem;
+    }
+
+    .preview {
+      display: grid;
+      min-height: 260px;
+      place-items: center;
+      overflow: hidden;
+      border-radius: 16px;
+      background: #eef2f4;
+      color: #718096;
+      text-align: center;
+    }
+
+    .preview img {
+      display: block;
+      width: 100%;
+      max-height: 520px;
+      object-fit: contain;
+      background: #eef2f4;
+    }
+
+    .preview-placeholder { padding: 24px; }
+
+    .report-section {
+      margin-top: 28px;
+      padding-top: 24px;
+      border-top: 1px solid #e8edf0;
+    }
+
+    .report-section h2 {
+      margin: 0 0 12px;
+      font-size: 1.2rem;
+    }
+
+    textarea {
+      min-height: 150px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .report-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .report-actions .button { flex: 1; }
+
+    .notice {
+      margin-top: 16px;
+      color: #718096;
+      font-size: .85rem;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 700px) {
+      body { padding: 12px; }
+      .app {
+        margin: 8px auto;
+        padding: 22px 18px;
+        border-radius: 20px;
+      }
+      .layout { grid-template-columns: 1fr; gap: 24px; }
+      .preview { min-height: 220px; }
+    }
+
+    @media (max-width: 380px) {
+      .photo-actions { grid-template-columns: 1fr; }
+      .report-actions { flex-direction: column; }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="app">
+    <div class="layout">
+      <section aria-labelledby="page-title">
+        <h1 id="page-title">Parking Note</h1>
+        <p class="intro">
+          Create a plain-text note to help document a parking incident.
+          Your photo and entries stay in this browser session.
+        </p>
+
+        <div class="photo-actions">
+          <label class="button secondary" for="cameraInput">
+            Take a photo
+          </label>
+          <label class="button secondary" for="fileInput">
+            Choose a photo
+          </label>
+        </div>
+
+        <!-- On supported phones, capture suggests the rear-facing camera. -->
+        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+        <input id="fileInput" type="file" accept="image/*" hidden>
+
+        <div class="field">
+          <label for="plate">License plate</label>
+          <input id="plate" type="text" placeholder="Enter license plate">
+        </div>
+
+        <div class="field">
+          <label for="make">
+            Vehicle make <span class="optional">(optional)</span>
+          </label>
+          <input id="make" type="text" placeholder="e.g. Toyota">
+        </div>
+
+        <div class="location-row">
+          <button class="button secondary" id="locationButton" type="button">
+            Get current location
+          </button>
+          <span class="location-status" id="locationStatus" aria-live="polite">
+            Location not captured
+          </span>
+        </div>
+
+        <p class="hint">
+          Location access requires permission and usually works only on HTTPS
+          or localhost.
+        </p>
+
+        <button class="button primary" id="generateButton" type="button">
+          Generate report
+        </button>
+      </section>
+
+      <section class="preview-panel" aria-labelledby="photo-heading">
+        <h2 id="photo-heading">Photo preview</h2>
+        <div class="preview" id="preview">
+          <div class="preview-placeholder">
+            Your selected photo will appear here.
+          </div>
+        </div>
+        <p class="hint" id="photoInfo">No photo selected.</p>
+      </section>
+    </div>
+
+    <section class="report-section" aria-labelledby="report-heading">
+      <h2 id="report-heading">Plain-text report</h2>
+      <textarea id="report" placeholder="Your report will appear here." readonly></textarea>
+      <div class="report-actions">
+        <button class="button secondary" id="copyButton" type="button">
+          Copy report
+        </button>
+        <button class="button secondary" id="clearButton" type="button">
+          Clear
+        </button>
+      </div>
+      <p class="notice">
+        This page does not upload or save the photo or report. The timestamp
+        uses your device’s clock, so it is not independently verified. The
+        license plate and vehicle make are entered manually.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    const cameraInput = document.getElementById("cameraInput");
+    const fileInput = document.getElementById("fileInput");
+    const preview = document.getElementById("preview");
+    const photoInfo = document.getElementById("photoInfo");
+    const locationStatus = document.getElementById("locationStatus");
+
+    let photoUrl = null;
+    let locationData = null;
+
+    function showPhoto(file) {
+      if (!file) return;
+
+      if (!file.type.startsWith("image/")) {
+        alert("Please select an image file.");
+        return;
+      }
+
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+      photoUrl = URL.createObjectURL(file);
+
+      const image = document.createElement("img");
+      image.src = photoUrl;
+      image.alt = "Selected parking incident photo";
+
+      preview.replaceChildren(image);
+      photoInfo.textContent =
+        `${file.name || "Selected image"} · ${(file.size / 1024 / 1024).toFixed(1)} MB`;
+    }
+
+    cameraInput.addEventListener("change", () => showPhoto(cameraInput.files[0]));
+    fileInput.addEventListener("change", () => showPhoto(fileInput.files[0]));
+
+    document.getElementById("locationButton").addEventListener("click", () => {
+      if (!("geolocation" in navigator)) {
+        locationStatus.textContent = "Geolocation is not supported by this browser.";
+        return;
+      }
+
+      locationStatus.textContent = "Getting location…";
+
+      navigator.geolocation.getCurrentPosition(
+        position => {
+          locationData = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracy: Math.round(position.coords.accuracy)
+          };
+          locationStatus.textContent =
+            `Location captured (±${locationData.accuracy} m)`;
+        },
+        error => {
+          locationStatus.textContent = error.message || "Could not get location.";
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
+
+    document.getElementById("generateButton").addEventListener("click", () => {
+      const now = new Date();
+      const timestamp = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short"
+      }).format(now);
+
+      const plate = document.getElementById("plate").value.trim() || "Not entered";
+      const make = document.getElementById("make").value.trim() || "Not entered";
+      const location = locationData
+        ? `${locationData.latitude.toFixed(6)}, ${locationData.longitude.toFixed(6)} (accuracy ±${locationData.accuracy} m)`
+        : "Not captured";
+
+      document.getElementById("report").value =
+`Parking incident
+Timestamp: ${timestamp}
+Location: ${location}
+License plate: ${plate}
+Vehicle make: ${make}`;
+    });
+
+    document.getElementById("copyButton").addEventListener("click", async () => {
+      const report = document.getElementById("report").value;
+      if (!report) {
+        alert("Generate a report first.");
+        return;
+      }
+
+      try {
+        await navigator.clipboard.writeText(report);
+        alert("Report copied to clipboard.");
+      } catch {
+        const textarea = document.getElementById("report");
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        alert("Report copied to clipboard.");
+      }
+    });
+
+    document.getElementById("clearButton").addEventListener("click", () => {
+      document.getElementById("plate").value = "";
+      document.getElementById("make").value = "";
+      document.getElementById("report").value = "";
+      cameraInput.value = "";
+      fileInput.value = "";
+      locationData = null;
+      locationStatus.textContent = "Location not captured";
+      photoInfo.textContent = "No photo selected.";
+      preview.innerHTML =
+        '<div class="preview-placeholder">Your selected photo will appear here.</div>';
+
+      if (photoUrl) {
+        URL.revokeObjectURL(photoUrl);
+        photoUrl = null;
+      }
+    });
+  </script>
+</body>
+</html>
