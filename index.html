@@ -70,7 +70,7 @@
       font-weight: 400;
     }
 
-    input[type="text"], textarea {
+    input[type="text"] {
       width: 100%;
       border: 1px solid #dce3e8;
       border-radius: 12px;
@@ -189,8 +189,14 @@
     }
 
     textarea {
+      width: 100%;
       min-height: 150px;
       resize: vertical;
+      border: 1px solid #dce3e8;
+      border-radius: 12px;
+      padding: 13px 14px;
+      color: #152238;
+      background: #fff;
       line-height: 1.5;
     }
 
@@ -234,51 +240,33 @@
         <h1 id="page-title">Parking Note</h1>
         <p class="intro">
           Create a plain-text note to help document a parking incident.
-          Your photo and entries stay in this browser session.
+          The bundled sample is shown by default. A photo is uploaded to
+          Intertraff only when you request recognition.
         </p>
 
         <div class="photo-actions">
-          <label class="button secondary" for="cameraInput">
-            Take a photo
-          </label>
-          <label class="button secondary" for="fileInput">
-            Choose a photo
-          </label>
+          <label class="button secondary" for="cameraInput">Take a photo</label>
+          <label class="button secondary" for="fileInput">Choose a photo</label>
         </div>
 
-        <input
-          id="cameraInput"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-        >
+        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
         <input id="fileInput" type="file" accept="image/*" hidden>
 
         <div class="field">
           <label for="plate">License plate</label>
-          <input
-            id="plate"
-            type="text"
-            placeholder="Enter license plate"
-            autocomplete="off"
-          >
+          <input id="plate" type="text" placeholder="Enter license plate" autocomplete="off">
         </div>
 
-        <button
-          class="button secondary"
-          id="readPlateButton"
-          type="button"
-        >
-          Read plate from photo
+        <button class="button secondary" id="readPlateButton" type="button">
+          Read vehicle details from photo
         </button>
         <p class="ocr-status" id="lprStatus" aria-live="polite"></p>
 
         <div class="field">
           <label for="make">
-            Vehicle make <span class="optional">(optional)</span>
+            Vehicle make/model <span class="optional">(optional)</span>
           </label>
-          <input id="make" type="text" placeholder="e.g. Toyota">
+          <input id="make" type="text" placeholder="e.g. Toyota Corolla">
         </div>
 
         <div class="location-row">
@@ -291,8 +279,7 @@
         </div>
 
         <p class="hint">
-          Location access requires permission and usually works only on HTTPS
-          or localhost.
+          Location access requires permission and usually works only on HTTPS or localhost.
         </p>
 
         <button class="button primary" id="generateButton" type="button">
@@ -303,36 +290,26 @@
       <section class="preview-panel" aria-labelledby="photo-heading">
         <h2 id="photo-heading">Photo preview</h2>
         <div class="preview" id="preview">
-          <div class="preview-placeholder">
-            Your selected photo will appear here.
-          </div>
+          <div class="preview-placeholder">Loading sample photo…</div>
         </div>
-        <p class="hint" id="photoInfo">No photo selected.</p>
+        <p class="hint" id="photoInfo">Loading sample photo…</p>
       </section>
     </div>
 
     <section class="report-section" aria-labelledby="report-heading">
       <h2 id="report-heading">Plain-text report</h2>
-      <textarea
-        id="report"
-        placeholder="Your report will appear here."
-        readonly
-      ></textarea>
+      <textarea id="report" placeholder="Your report will appear here." readonly></textarea>
 
       <div class="report-actions">
-        <button class="button secondary" id="copyButton" type="button">
-          Copy report
-        </button>
-        <button class="button secondary" id="clearButton" type="button">
-          Clear
-        </button>
+        <button class="button secondary" id="copyButton" type="button">Copy report</button>
+        <button class="button secondary" id="clearButton" type="button">Clear</button>
       </div>
 
       <p class="notice">
-        This page does not upload or save the photo or report. The timestamp
-        uses your device’s clock, so it is not independently verified. The
-        license plate and vehicle make are entered manually. OCR results must
-        be checked before use.
+        The sample image is part of this website. Selected photos and recognition
+        requests are sent to Intertraff through this site’s serverless function.
+        Recognition results can be wrong; verify them before use. The timestamp
+        uses your device’s clock and is not independently verified.
       </p>
     </section>
   </main>
@@ -343,12 +320,15 @@
     const preview = document.getElementById("preview");
     const photoInfo = document.getElementById("photoInfo");
     const locationStatus = document.getElementById("locationStatus");
+    const lprStatus = document.getElementById("lprStatus");
+    const readPlateButton = document.getElementById("readPlateButton");
 
     let photoUrl = null;
     let locationData = null;
+    let samplePhotoFile = null;
 
     function selectedPhoto() {
-      return cameraInput.files[0] || fileInput.files[0] || null;
+      return cameraInput.files[0] || fileInput.files[0] || samplePhotoFile;
     }
 
     function showPhoto(file) {
@@ -365,45 +345,109 @@
       const image = document.createElement("img");
       image.src = photoUrl;
       image.alt = "Selected parking incident photo";
-
       preview.replaceChildren(image);
+
       photoInfo.textContent =
         `${file.name || "Selected image"} · ${(file.size / 1024 / 1024).toFixed(1)} MB`;
-      document.getElementById("lprStatus").textContent = "";
+      lprStatus.textContent = "";
     }
 
     async function loadSamplePhoto() {
-  try {
-    const response = await fetch("./images/sample-car.jpg");
-    if (!response.ok) throw new Error(`Image request failed (${response.status})`);
+      try {
+        const response = await fetch("./images/sample-car.jpg");
+        if (!response.ok) throw new Error(`Image request failed (${response.status})`);
 
-    const blob = await response.blob();
-    const file = new File([blob], "sample-car.jpg", {
-      type: blob.type || "image/jpeg"
-    });
+        const blob = await response.blob();
+        samplePhotoFile = new File(
+          [blob],
+          "sample-car.jpg",
+          { type: blob.type || "image/jpeg" }
+        );
 
-    // Use the same preview behavior as a user-selected image.
-    showPhoto(file);
-
-    // File inputs cannot be assigned a local file this way, so retain it
-    // separately for the recognition button.
-    window.samplePhotoFile = file;
-  } catch (error) {
-    console.error("Could not load sample image:", error);
-    document.getElementById("photoInfo").textContent =
-      "Sample image could not be loaded.";
-  }
-}
-
-loadSamplePhoto();
+        showPhoto(samplePhotoFile);
+      } catch (error) {
+        console.error("Could not load sample image:", error);
+        photoInfo.textContent = "Sample image could not be loaded.";
+        preview.replaceChildren(
+          Object.assign(document.createElement("div"), {
+            className: "preview-placeholder",
+            textContent: "Choose a photo to preview."
+          })
+        );
+      }
+    }
 
     cameraInput.addEventListener("change", () => showPhoto(cameraInput.files[0]));
     fileInput.addEventListener("change", () => showPhoto(fileInput.files[0]));
 
+    readPlateButton.addEventListener("click", async () => {
+      const file = selectedPhoto();
+
+      if (!file) {
+        lprStatus.textContent = "Take or choose a photo first.";
+        return;
+      }
+
+      readPlateButton.disabled = true;
+      lprStatus.textContent = "Uploading photo and reading vehicle details…";
+
+      try {
+        const image = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+
+        const response = await fetch("/.netlify/functions/recognize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || `Request failed (${response.status})`);
+        }
+
+        console.log("Intertraff result:", result);
+
+        const detection = Array.isArray(result) ? result[0] : result;
+        if (!detection) {
+          lprStatus.textContent = "No recognition result was returned.";
+          return;
+        }
+
+        if (detection.lpr) {
+          document.getElementById("plate").value = detection.lpr;
+        }
+
+        if (detection.vmm) {
+          const vmmText = typeof detection.vmm === "string"
+            ? detection.vmm
+            : JSON.stringify(detection.vmm);
+          document.getElementById("make").value = vmmText;
+        }
+
+        if (detection.lpr || detection.vmm) {
+          lprStatus.textContent =
+            "Possible plate and vehicle details filled in. Please verify them.";
+        } else {
+          lprStatus.textContent =
+            "Recognition returned no plate or vehicle details. Check the console.";
+        }
+      } catch (error) {
+        console.error("Recognition error:", error);
+        lprStatus.textContent = `Recognition failed: ${error.message}`;
+      } finally {
+        readPlateButton.disabled = false;
+      }
+    });
+
     document.getElementById("locationButton").addEventListener("click", () => {
       if (!("geolocation" in navigator)) {
-        locationStatus.textContent =
-          "Geolocation is not supported by this browser.";
+        locationStatus.textContent = "Geolocation is not supported by this browser.";
         return;
       }
 
@@ -428,11 +472,10 @@ loadSamplePhoto();
     });
 
     document.getElementById("generateButton").addEventListener("click", () => {
-      const now = new Date();
       const timestamp = new Intl.DateTimeFormat(undefined, {
         dateStyle: "medium",
         timeStyle: "short"
-      }).format(now);
+      }).format(new Date());
 
       const plate =
         document.getElementById("plate").value.trim() || "Not entered";
@@ -447,11 +490,12 @@ loadSamplePhoto();
 Timestamp: ${timestamp}
 Location: ${location}
 License plate: ${plate}
-Vehicle make: ${make}`;
+Vehicle make/model: ${make}`;
     });
 
     document.getElementById("copyButton").addEventListener("click", async () => {
-      const report = document.getElementById("report").value;
+      const reportField = document.getElementById("report");
+      const report = reportField.value;
 
       if (!report) {
         alert("Generate a report first.");
@@ -462,7 +506,6 @@ Vehicle make: ${make}`;
         await navigator.clipboard.writeText(report);
         alert("Report copied to clipboard.");
       } catch {
-        const reportField = document.getElementById("report");
         reportField.focus();
         reportField.select();
         document.execCommand("copy");
@@ -478,84 +521,22 @@ Vehicle make: ${make}`;
       fileInput.value = "";
       locationData = null;
       locationStatus.textContent = "Location not captured";
-      photoInfo.textContent = "No photo selected.";
-      document.getElementById("lprStatus").textContent = "";
+      lprStatus.textContent = "";
 
-      preview.replaceChildren(
-        Object.assign(document.createElement("div"), {
-          className: "preview-placeholder",
-          textContent: "Your selected photo will appear here."
-        })
-      );
-
-      if (photoUrl) {
-        URL.revokeObjectURL(photoUrl);
-        photoUrl = null;
+      if (samplePhotoFile) {
+        showPhoto(samplePhotoFile);
+      } else {
+        photoInfo.textContent = "No photo selected.";
+        preview.replaceChildren(
+          Object.assign(document.createElement("div"), {
+            className: "preview-placeholder",
+            textContent: "Your selected photo will appear here."
+          })
+        );
       }
     });
+
+    loadSamplePhoto();
   </script>
-
-  <script type="module">
-  const button = document.getElementById("readPlateButton");
-  const status = document.getElementById("lprStatus");
-  const plateInput = document.getElementById("plate");
-
-  button.addEventListener("click", async () => {
-    const file =
-      document.getElementById("cameraInput").files[0] ||
-      document.getElementById("fileInput").files[0];
-
-    if (!file) {
-      status.textContent = "Take or choose a photo first.";
-      return;
-    }
-
-    button.disabled = true;
-    status.textContent = "Loading recognition model…";
-
-    let bitmap;
-
-    try {
-      const lpr = await import(
-        "https://cdn.jsdelivr.net/gh/OpenIPC/lpr-wasm@v0.1.0/dist/lpr.js"
-      );
-
-      const reader = await lpr.open({
-        base: "https://cdn.jsdelivr.net/gh/OpenIPC/lpr-wasm@v0.1.0/dist/"
-      });
-
-      status.textContent = "Analyzing photo…";
-      bitmap = await createImageBitmap(file);
-
-      const results = await reader.readAll(bitmap);
-
-      if (!results || results.length === 0) {
-        status.textContent =
-          "No plate found. Try a closer, sharper, well-lit photo.";
-        return;
-      }
-
-      const text = results[0].text;
-      if (text) plateInput.value = text;
-
-      status.textContent = text
-        ? `Possible plate: ${text} — please verify it.`
-        : "A result was found, but no plate text was returned.";
-      } catch (error) {
-  console.error("LPR error:", error);
-  status.textContent = `Recognition unavailable: ${error.message}`;
-    } finally {
-      if (bitmap) bitmap.close();
-      button.disabled = false;
-    }
-  });
-</script>
-
-  <!--
-    LPR-WASM INTEGRATION NOTE:
-    The lpr-wasm URL and API call need to be verified against the exact
-    package version before enabling them. Do not deploy an unverified import:
-    a broken module import can prevent this feature from working.
-  -->
 </body>
 </html>
